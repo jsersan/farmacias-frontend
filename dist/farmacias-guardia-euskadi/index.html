@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="utf-8">
+  <title>Farmacias de Guardia - Euskadi</title>
+  <base href="/angular/openlayer/farmacias/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Encuentra farmacias de guardia en Euskadi. Busca por provincia, municipio y tipo de guardia (diurna, nocturna, 24h, laborables, festivos).">
+  <meta name="keywords" content="farmacias, guardia, euskadi, País Vasco, Bizkaia, Gipuzkoa, Araba, farmacia 24h">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  
+  <!-- Preconnect para mejorar rendimiento -->
+  <link rel="preconnect" href="https://opendata.euskadi.eus">
+  
+  <!-- Open Graph Meta Tags -->
+  <meta property="og:title" content="Farmacias de Guardia - Euskadi">
+  <meta property="og:description" content="Encuentra farmacias de guardia en Euskadi con nuestro buscador interactivo">
+  <meta property="og:type" content="website">
+  
+  <!-- Estilos inline críticos para evitar FOUC -->
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    
+    /* Loader inicial */
+    .app-loader {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+      z-index: 9999;
+    }
+    
+    .app-loader-spinner {
+      width: 60px;
+      height: 60px;
+      border: 5px solid rgba(255, 255, 255, 0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    .app-loader-text {
+      margin-top: 20px;
+      color: white;
+      font-size: 1.2em;
+      font-weight: 600;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+<style>:root{--ol-background-color:white;--ol-accent-background-color:#F5F5F5;--ol-subtle-background-color:rgba(128, 128, 128, .25);--ol-partial-background-color:rgba(255, 255, 255, .75);--ol-foreground-color:#333333;--ol-subtle-foreground-color:#666666;--ol-brand-color:#00AAFF}@charset "UTF-8";*{margin:0;padding:0;box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen,Ubuntu,Cantarell,Helvetica Neue,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow:hidden}*{scrollbar-width:thin;scrollbar-color:#28a745 #f1f1f1}</style><link rel="stylesheet" href="/angular/openlayer/farmacias/styles.135a159f808aa618.css" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="/angular/openlayer/farmacias/styles.135a159f808aa618.css"></noscript></head>
+<body>
+  <app-root>
+    <!-- Loader inicial mientras carga Angular -->
+    <div class="app-loader">
+      <div class="app-loader-spinner"></div>
+      <p class="app-loader-text">Cargando farmacias de Euskadi...</p>
+    </div>
+  </app-root>
+<script src="/angular/openlayer/farmacias/runtime.b0793664a31f11b9.js" type="module"></script><script src="/angular/openlayer/farmacias/polyfills.d53e6835e28cc817.js" type="module"></script><script src="/angular/openlayer/farmacias/main.814540c530b13bbd.js" type="module"></script>
+
+</body></html>
