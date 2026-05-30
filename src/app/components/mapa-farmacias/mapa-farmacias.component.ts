@@ -49,6 +49,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   // ── Datos: guardias ─────────────────────────────────────────────────
   guardias: RespuestaGuardias | null = null;
   guardiasProvinciaSel = '';          // '' = todas
+  guardiasMunicipioFiltro = '';       // municipio heredado del directorio
 
   // ── Filtros directorio ──────────────────────────────────────────────
   provincias:             string[] = [];
@@ -138,7 +139,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
           );
         } else {
           this.snackBar.open(`${datos.total} farmacias de guardia cargadas`, 'OK', { duration: 3000 });
-          this.mostrarGuardiasEnMapa(datos);
+          this.mostrarGuardiasEnMapa();
         }
       },
       error: (error: unknown) => {
@@ -155,14 +156,22 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.cerrarPopup();
 
     if (vista === 'guardias') {
+      // Arrastrar filtros del directorio → guardias
+      if (this.provinciaSeleccionada) {
+        const prov = this.provinciaSeleccionada.toUpperCase();
+        if (prov.includes('GIPUZKOA'))                                       this.guardiasProvinciaSel = 'GIPUZKOA';
+        else if (prov.includes('ARABA') || prov.includes('ALAVA') || prov.includes('ÁLAVA')) this.guardiasProvinciaSel = 'ARABA';
+        else if (prov.includes('BIZKAIA'))                                   this.guardiasProvinciaSel = 'BIZKAIA';
+      }
+      this.guardiasMunicipioFiltro = this.municipioSeleccionado || '';
+
       if (!this.guardias) {
         this.cargarGuardias();
       } else {
-        this.mostrarGuardiasEnMapa(this.guardias);
+        this.mostrarGuardiasEnMapa();
       }
     } else {
       // Al volver al directorio, limpiar filtros de tipo guardia
-      // (el directorio no tiene datos de turno reales)
       this.tiposGuardiaSeleccionados = [];
       this.farmaciasMostradas = this.farmaciasService.filtrarFarmacias(
         this.provinciaSeleccionada || undefined,
@@ -238,14 +247,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   }
 
   // ── Pins: guardias ───────────────────────────────────────────────────
-  mostrarGuardiasEnMapa(datos: RespuestaGuardias): void {
-    // Coordenadas aproximadas por provincia para las farmacias de guardia
-    // (los scrapers no devuelven lat/lng — usamos el directorio para enriquecer)
-    const todas: FarmaciaGuardia[] = [
-      ...datos.gipuzkoa,
-      ...datos.alava,
-      ...datos.bizkaia
-    ];
+  mostrarGuardiasEnMapa(): void {
+    const todas = this.getGuardiasFiltradas();
 
     const features: Feature<Point>[] = [];
 
@@ -257,7 +260,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
       const coords  = fromLonLat([match.properties.longitude, match.properties.latitude]);
       const feature = new Feature<Point>({ geometry: new Point(coords) });
       feature.setStyle(new Style({
-        image: new Icon({ src: this.iconoGuardia(guardia.provincia), scale: 0.75, anchor: [0.5, 1] })
+        image: new Icon({ src: this.iconoGuardia(guardia.provincia), scale: 0.6, anchor: [0.5, 1] })
       }));
       feature.setProperties({ guardia });
       features.push(feature);
@@ -265,7 +268,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
     this.reemplazarPins(features);
 
-    if (features.length === 0) {
+    if (todas.length > 0 && features.length === 0) {
       this.snackBar.open(
         'No se encontraron coordenadas para las farmacias de guardia. El directorio puede estar cargando.',
         'OK', { duration: 5000 }
@@ -273,24 +276,38 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     }
   }
 
-  /** Busca en el directorio por teléfono (más fiable) o por nombre parcial */
-  private buscarEnDirectorio(guardia: FarmaciaGuardia): Farmacia | undefined {
-    if (guardia.telefono) {
-      const porTel = this.todasFarmacias.find(
-        f => f.properties.phone?.replace(/\s/g,'') === guardia.telefono.replace(/\s/g,'')
-          || f.properties.telefono?.replace(/\s/g,'') === guardia.telefono.replace(/\s/g,'')
-      );
-      if (porTel) return porTel;
+  /** Busca en el directorio por teléfono (en cualquier campo) o por nombre parcial */
+  buscarEnDirectorio(guardia: FarmaciaGuardia): Farmacia | undefined {
+    // El scraper de Bizkaia mezcla los campos (teléfono en municipio, etc.)
+    // → buscar un nº de 9 dígitos en TODOS los campos de la guardia
+    const campos = [guardia.telefono, guardia.municipio, guardia.nombre, guardia.direccion]
+      .filter(Boolean);
+
+    for (const campo of campos) {
+      const soloDigitos = campo.replace(/\D/g, '');
+      if (soloDigitos.length >= 9) {
+        const ultimos9 = soloDigitos.slice(-9);
+        const match = this.todasFarmacias.find(f => {
+          const fTel = (f.properties.phone ?? f.properties.telefono ?? '').replace(/\D/g, '');
+          return fTel.length >= 9 && fTel.slice(-9) === ultimos9;
+        });
+        if (match) return match;
+      }
     }
 
-    // Fallback: comparar apellido + municipio
-    const apellido = guardia.nombre.split(',')[0]?.trim().toLowerCase() ?? '';
-    const municipio = guardia.municipio.toLowerCase();
+    // Fallback: buscar por apellido + municipio en cualquier campo
+    const textoGuardia = campos.join(' ').toLowerCase();
     return this.todasFarmacias.find(f => {
       const props = f.properties as any;
-      return (props['titular1'] ?? props.documentName ?? '')
-        .toLowerCase().includes(apellido) &&
-        (f.properties.municipality ?? '').toLowerCase().includes(municipio.slice(0, 5));
+      const titular = (props['titular1'] ?? props.documentName ?? '').toLowerCase();
+      const muni = (f.properties.municipality ?? '').toLowerCase();
+
+      const primerApellido = (titular.split(',')[0]?.trim().split(/\s+/)[0]) ?? '';
+
+      return primerApellido.length > 3
+        && textoGuardia.includes(primerApellido)
+        && muni.length > 3
+        && textoGuardia.includes(muni.slice(0, 5));
     });
   }
 
@@ -313,17 +330,16 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     const t = (farmacia.properties.territory ?? '').toUpperCase();
     const color = t.includes('ARABA') || t.includes('ÁLAVA') || t.includes('ALAVA') ? '#DC143C'
                 : t.includes('BIZKAIA') ? '#4169E1'
-                : '#FF8C00';
+                : '#9932CC';
     return this.svgPin(color);
   }
 
   iconoGuardia(provincia: string): string {
     const p = provincia.toUpperCase();
-    const color = p.includes('ARABA') ? '%23DC143C'
-                : p.includes('BIZKAIA') ? '%234169E1'
-                : '%23FF8C00';
-    // SVG como URI encodado — evita cualquier problema con btoa/UTF-8
-    return `data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='50' height='60' viewBox='0 0 50 60'%3E%3Cpath d='M25 0 L50 18 L50 43 L25 60 L0 43 L0 18 Z' fill='${color}' stroke='%23fff' stroke-width='2.5'/%3E%3Crect x='19' y='12' width='12' height='36' rx='3' fill='%23fff'/%3E%3Crect x='7' y='24' width='36' height='12' rx='3' fill='%23fff'/%3E%3C/svg%3E`;
+    const color = p.includes('ARABA') ? '#DC143C'
+                : p.includes('BIZKAIA') ? '#4169E1'
+                : '#9932CC';
+    return this.svgPin(color);
   }
 
   private svgPin(color: string): string {
@@ -354,6 +370,33 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.popupVisible         = false;
     this.farmaciaSeleccionada = null;
     this.guardiaSeleccionada  = null;
+  }
+
+  // ── Click en farmacia de la lista de guardias → zoom al pin ────────
+  onClickGuardiaItem(guardia: FarmaciaGuardia): void {
+    // Marcar como seleccionada en la lista
+    this.guardiaSeleccionada = guardia;
+    this.farmaciaSeleccionada = null;
+
+    // Buscar coordenadas en el directorio
+    const match = this.buscarEnDirectorio(guardia);
+    if (match) {
+      const coords = fromLonLat([match.properties.longitude, match.properties.latitude]);
+
+      // Animar el mapa hacia la farmacia
+      this.map.getView().animate({
+        center: coords,
+        zoom: 16,
+        duration: 600
+      });
+    } else {
+      this.snackBar.open(
+        this.currentLang === 'eu'
+          ? 'Ezin izan da farmazia mapan aurkitu'
+          : 'No se encontró la farmacia en el mapa',
+        'OK', { duration: 3000 }
+      );
+    }
   }
 
   // ── Filtros directorio ────────────────────────────────────────────────
@@ -415,22 +458,45 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   getGuardiasFiltradas(): FarmaciaGuardia[] {
     if (!this.guardias) return [];
     const p = this.guardiasProvinciaSel;
-    if (!p)               return [...this.guardias.gipuzkoa, ...this.guardias.alava, ...this.guardias.bizkaia];
-    if (p === 'GIPUZKOA') return this.guardias.gipuzkoa;
-    if (p === 'ARABA')    return this.guardias.alava;
-    if (p === 'BIZKAIA')  return this.guardias.bizkaia;
-    return [];
+    let lista: FarmaciaGuardia[];
+    if (!p)               lista = [...this.guardias.gipuzkoa, ...this.guardias.alava, ...this.guardias.bizkaia];
+    else if (p === 'GIPUZKOA') lista = [...this.guardias.gipuzkoa];
+    else if (p === 'ARABA')    lista = [...this.guardias.alava];
+    else if (p === 'BIZKAIA')  lista = [...this.guardias.bizkaia];
+    else lista = [];
+
+    // Filtrar por municipio si viene heredado del directorio
+    if (this.guardiasMunicipioFiltro) {
+      const muni = this.guardiasMunicipioFiltro.toLowerCase();
+      lista = lista.filter(g => {
+        // Solo municipio y dirección (Bizkaia pone el municipio en dirección)
+        // NO incluir nombre: apellidos como "Ercilla Arrasate" darían falsos positivos
+        const texto = [g.municipio, g.direccion].join(' ').toLowerCase();
+        return texto.includes(muni.slice(0, 5));
+      });
+    }
+
+    // Deduplicar: el scraper devuelve una entrada por turno (día, noche, voluntaria)
+    const vistos = new Set<string>();
+    lista = lista.filter(g => {
+      const clave = `${g.telefono}-${g.nombre}`.toLowerCase().replace(/\s/g, '');
+      if (vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    });
+
+    return lista.sort((a, b) => (a.municipio ?? '').localeCompare(b.municipio ?? '', 'es'));
   }
 
   onCambioProvinciaGuardias(): void {
-    if (this.guardias) this.mostrarGuardiasEnMapa({
-      ...this.guardias,
-      gipuzkoa: this.guardiasProvinciaSel === 'GIPUZKOA' || !this.guardiasProvinciaSel ? this.guardias.gipuzkoa : [],
-      alava:    this.guardiasProvinciaSel === 'ARABA'    || !this.guardiasProvinciaSel ? this.guardias.alava    : [],
-      bizkaia:  this.guardiasProvinciaSel === 'BIZKAIA'  || !this.guardiasProvinciaSel ? this.guardias.bizkaia  : [],
-      total:    this.getGuardiasFiltradas().length,
-      tipo: '', fecha: this.guardias.fecha, errores: []
-    });
+    // Al cambiar provincia manualmente, limpiar filtro de municipio heredado
+    this.guardiasMunicipioFiltro = '';
+    this.mostrarGuardiasEnMapa();
+  }
+
+  limpiarFiltroMunicipioGuardias(): void {
+    // Volver al directorio mostrando todas las farmacias del municipio seleccionado
+    this.cambiarVista('directorio');
   }
 
   // ── Helpers UI ────────────────────────────────────────────────────────

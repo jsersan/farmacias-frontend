@@ -21,7 +21,7 @@
         (click)="cambiarVista('guardias')"
         class="vista-tab guardia-tab">
         🏥 {{ currentLang === 'eu' ? 'Gaurkoak' : 'Guardia HOY' }}
-        <span *ngIf="guardias && guardias.total > 0" class="badge-count">{{ guardias.total }}</span>
+        <span *ngIf="guardias && getGuardiasFiltradas().length > 0" class="badge-count">{{ getGuardiasFiltradas().length }}</span>
       </button>
     </div>
 
@@ -102,7 +102,7 @@
         <span>Bizkaia</span>
       </div>
       <div class="leyenda-item">
-        <span class="leyenda-color" style="background:#FF8C00"></span>
+        <span class="leyenda-color" style="background:#9932CC"></span>
         <span>Gipuzkoa</span>
       </div>
     </div>
@@ -114,7 +114,7 @@
   <div class="sidebar" *ngIf="vistaActiva === 'guardias'">
     <div class="filters-header">
       <h3>🏥 {{ currentLang === 'eu' ? 'Gaurkoak' : 'Guardia HOY' }}</h3>
-      <span class="results-count" *ngIf="guardias">{{ guardias.total }}</span>
+      <span class="results-count" *ngIf="guardias">{{ getGuardiasFiltradas().length }}</span>
     </div>
 
     <!-- Cargando guardias -->
@@ -134,15 +134,29 @@
 
     <!-- Datos cargados -->
     <ng-container *ngIf="!cargandoGuardias && guardias">
-      <!-- Filtro provincia -->
-      <div class="filter-group" style="margin-bottom:12px">
-        <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
-        <select [(ngModel)]="guardiasProvinciaSel" (change)="onCambioProvinciaGuardias()">
-          <option value="">{{ currentLang === 'eu' ? 'Guztiak' : 'Todas' }}</option>
-          <option value="GIPUZKOA">Gipuzkoa ({{ guardias.gipuzkoa.length }})</option>
-          <option value="ARABA">Araba / Álava ({{ guardias.alava.length }})</option>
-          <option value="BIZKAIA">Bizkaia ({{ guardias.bizkaia.length }})</option>
-        </select>
+      <!-- Filtro provincia — mismo estilo que Directorio -->
+      <div class="filters">
+        <div class="filter-group">
+          <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
+          <select [(ngModel)]="guardiasProvinciaSel" (change)="onCambioProvinciaGuardias()">
+            <option value="">{{ currentLang === 'eu' ? 'Guztiak' : 'Todas' }}</option>
+            <option value="GIPUZKOA">Gipuzkoa</option>
+            <option value="ARABA">Araba</option>
+            <option value="BIZKAIA">Bizkaia</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Aviso de filtro por municipio heredado del directorio -->
+      <div *ngIf="guardiasMunicipioFiltro" class="aviso-directorio" style="margin-bottom:12px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="#ff9800"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+        <span>{{ currentLang === 'eu'
+          ? 'Guardiako farmaziak: ' + toTitleCase(guardiasMunicipioFiltro)
+          : 'Farmacias de guardia en: ' + toTitleCase(guardiasMunicipioFiltro) }}</span>
+        <button (click)="limpiarFiltroMunicipioGuardias()" class="btn-ir-guardias"
+                style="background:linear-gradient(135deg,#28a745,#20c997)">
+          📋 {{ currentLang === 'eu' ? 'Farmazia guztiak' : 'Todas las farmacias' }}
+        </button>
       </div>
 
       <!-- Fecha actualización -->
@@ -157,24 +171,42 @@
         <div
           *ngFor="let g of getGuardiasFiltradas()"
           class="guardia-item"
-          [class.selected]="guardiaSeleccionada === g">
+          [class.selected]="guardiaSeleccionada === g"
+          (click)="onClickGuardiaItem(g)">
 
           <div class="guardia-provincia-badge"
-               [style.background]="g.provincia === 'ARABA' ? '#DC143C' : g.provincia === 'BIZKAIA' ? '#4169E1' : '#FF8C00'">
+               [style.background]="g.provincia === 'ARABA' ? '#DC143C' : g.provincia === 'BIZKAIA' ? '#4169E1' : '#9932CC'">
             {{ g.provincia === 'ARABA' ? 'A' : g.provincia === 'BIZKAIA' ? 'B' : 'G' }}
           </div>
           <div class="guardia-info">
             <strong>{{ formatearNombre(g.nombre) }}</strong>
             <span class="guardia-municipio">📍 {{ toTitleCase(g.municipio) }}</span>
             <span *ngIf="g.direccion" class="guardia-direccion">{{ g.direccion }}</span>
-            <a *ngIf="g.telefono" [href]="'tel:' + g.telefono" class="guardia-tel">
+            <a *ngIf="g.telefono" [href]="'tel:' + g.telefono" class="guardia-tel" (click)="$event.stopPropagation()">
               📞 {{ g.telefono }}
             </a>
           </div>
         </div>
 
-        <div *ngIf="getGuardiasFiltradas().length === 0" class="no-guardias">
-          {{ currentLang === 'eu' ? 'Ez dago guardia farmaziarik.' : 'No hay farmacias de guardia.' }}
+        <div *ngIf="getGuardiasFiltradas().length === 0" class="guardias-empty-state"
+             style="text-align:center; padding:30px 20px; background:linear-gradient(135deg,#f8f9fa,#e9ecef); border-radius:12px; border:1px solid #dee2e6; margin:8px 0;">
+          <div style="font-size:3em; margin-bottom:12px; opacity:0.7;">🏥</div>
+          <h4 style="margin:0 0 8px; color:#495057; font-size:1.1em;">
+            {{ currentLang === 'eu' ? 'Ez dago guardia farmaziarik' : 'Sin farmacias de guardia' }}
+          </h4>
+          <p style="margin:0 0 16px; color:#6c757d; font-size:0.9em; line-height:1.5;">
+            {{ guardiasMunicipioFiltro
+              ? (currentLang === 'eu'
+                ? toTitleCase(guardiasMunicipioFiltro) + '-(e)n ez dago guardia farmaziarik gaur.'
+                : 'No se han encontrado farmacias de guardia en ' + toTitleCase(guardiasMunicipioFiltro) + ' para hoy.')
+              : (currentLang === 'eu'
+                ? 'Ez dago guardia farmaziarik gaur.'
+                : 'No se han encontrado farmacias de guardia para hoy.')
+            }}
+          </p>
+          <button *ngIf="guardiasMunicipioFiltro" (click)="limpiarFiltroMunicipioGuardias()" class="btn-cargar-guardias">
+            📋 {{ currentLang === 'eu' ? 'Farmazia guztiak ikusi' : 'Ver todas las farmacias' }}
+          </button>
         </div>
       </div>
 

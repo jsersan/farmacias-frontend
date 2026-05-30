@@ -38,8 +38,8 @@
           },
           "configurations": {
             "production": {
-              "baseHref": "/angular/openlayer/farmacias/",
-              "deployUrl": "/angular/openlayer/farmacias/",
+              "baseHref": "/angular/farmacia-guardia/",
+              "deployUrl": "/angular/farmacia-guardia/",
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
