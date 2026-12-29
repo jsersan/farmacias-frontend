@@ -346,7 +346,6 @@ Ideas para practicar **Desarrollo Web en Entorno Cliente**:
 
 | Nivel | Ejercicio | Conceptos |
 |---|---|---|
-| 🟢 Básico | Añadir un buscador por nombre | `ngModel`, `filter()` |
 | 🟢 Básico | Hacer que el teléfono de la lista permita llamar | Enlaces `tel:` |
 | 🟡 Medio | Crear un *pipe* para formatear nombres | Pipes propios |
 | 🟡 Medio | Guardar el idioma elegido | `localStorage` |
