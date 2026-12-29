@@ -91,9 +91,15 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     private translate: TranslateService
   ) {
     this.translate.setDefaultLang('es');
-    const bl = this.translate.getBrowserLang();
-    this.currentLang = bl?.match(/es|eu/) ? (bl as 'es' | 'eu') : 'es';
+    // Manda el idioma elegido antes; si no hay, el del navegador
+    const idioma = this.idiomaGuardado() ?? this.translate.getBrowserLang();
+    this.currentLang = idioma === 'eu' ? 'eu' : 'es';
     this.translate.use(this.currentLang);
+  }
+
+  // localStorage puede fallar (modo privado, almacenamiento bloqueado)
+  private idiomaGuardado(): string | null {
+    try { return localStorage.getItem('idioma'); } catch { return null; }
   }
 
   ngOnInit(): void {
@@ -472,7 +478,6 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   onChangeMunicipio(): void { this.aplicarFiltros(); }
 
-<<<<<<< HEAD
   // ── Ordenar por cercanía (API de geolocalización) ──────────────────────
   posicion: [number, number] | null = null;   // [longitud, latitud]
   buscandoPosicion = false;
@@ -531,8 +536,6 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
   }
 
-=======
->>>>>>> f1b390089a56850e7886f024a58a492fab5da221
   // ── Buscador por nombre (común a las dos vistas) ──────────────────────
   busquedaNombre = '';
 
@@ -859,6 +862,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   cambiarIdioma(lang: 'es' | 'eu'): void {
     this.currentLang = lang;
     this.translate.use(lang);
+    try { localStorage.setItem('idioma', lang); } catch { /* sin almacenamiento */ }
   }
 
   irAInicio(): void { this.limpiarFiltros(); }
