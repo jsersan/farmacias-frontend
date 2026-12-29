@@ -48,6 +48,13 @@
     </div>
 
     <div class="filters">
+      <!-- Buscador por nombre -->
+      <div class="filter-group">
+        <label>{{ currentLang === 'eu' ? 'Izena' : 'Nombre' }}</label>
+        <input type="search" [(ngModel)]="busquedaNombre" (ngModelChange)="onBuscarNombre()"
+               [placeholder]="currentLang === 'eu' ? 'Bilatu izenaren arabera' : 'Buscar por nombre'">
+      </div>
+
       <!-- Provincia -->
       <div class="filter-group">
         <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
@@ -80,7 +87,7 @@
       </div>
 
       <button
-        *ngIf="provinciaSeleccionada || municipioSeleccionado || tiposGuardiaSeleccionados.length > 0"
+        *ngIf="provinciaSeleccionada || municipioSeleccionado || busquedaNombre || tiposGuardiaSeleccionados.length > 0"
         (click)="limpiarFiltros()"
         class="btn-limpiar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -136,6 +143,13 @@
     <ng-container *ngIf="!cargandoGuardias && guardias">
       <!-- Filtro provincia + municipio — mismo estilo que Directorio -->
       <div class="filters">
+        <!-- Buscador por nombre -->
+        <div class="filter-group">
+          <label>{{ currentLang === 'eu' ? 'Izena' : 'Nombre' }}</label>
+          <input type="search" [(ngModel)]="busquedaNombre" (ngModelChange)="onBuscarNombre()"
+                 [placeholder]="currentLang === 'eu' ? 'Bilatu izenaren arabera' : 'Buscar por nombre'">
+        </div>
+
         <div class="filter-group">
           <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
           <select [(ngModel)]="guardiasProvinciaSel" (change)="onCambioProvinciaGuardias()">
@@ -192,6 +206,16 @@
         </a>
       </div>
 
+      <!-- Ordenar por cercanía -->
+      <button type="button" class="btn-cercania" [class.activo]="posicion"
+              [disabled]="buscandoPosicion" (click)="alternarCercania()">
+        📍 {{ buscandoPosicion
+          ? (currentLang === 'eu' ? 'Kokapena bilatzen…' : 'Buscando tu ubicación…')
+          : posicion
+          ? (currentLang === 'eu' ? 'Hurbiltasunaren arabera ✓' : 'Ordenadas por cercanía ✓')
+          : (currentLang === 'eu' ? 'Ordenatu hurbiltasunaren arabera' : 'Ordenar por cercanía') }}
+      </button>
+
       <!-- Lista de farmacias de guardia -->
       <div class="guardias-list">
         <div
@@ -208,6 +232,9 @@
             <strong>{{ formatearNombre(g.nombre) }}</strong>
             <span class="guardia-municipio">📍 {{ toTitleCase(g.municipio) }}</span>
             <span *ngIf="g.direccion" class="guardia-direccion">{{ g.direccion }}</span>
+            <span *ngIf="posicion && distanciaTexto(g) as d" class="distancia">
+              {{ d }} {{ currentLang === 'eu' ? 'lerro zuzenean' : 'en línea recta' }}
+            </span>
             <span *ngIf="estado(g) as e" class="estado" [class.abierta]="e.ahora">{{ e.texto }}</span>
             <a *ngIf="g.telefono" [href]="'tel:' + g.telefono" class="guardia-tel" (click)="$event.stopPropagation()">
               📞 {{ g.telefono }}
@@ -219,10 +246,16 @@
              style="text-align:center; padding:30px 20px; background:linear-gradient(135deg,#f8f9fa,#e9ecef); border-radius:12px; border:1px solid #dee2e6; margin:8px 0;">
           <div style="font-size:3em; margin-bottom:12px; opacity:0.7;">🏥</div>
           <h4 style="margin:0 0 8px; color:#495057; font-size:1.1em;">
-            {{ currentLang === 'eu' ? 'Ez dago guardia farmaziarik' : 'Sin farmacias de guardia' }}
+            {{ busquedaNombre
+              ? (currentLang === 'eu' ? 'Emaitzarik ez' : 'Sin resultados')
+              : (currentLang === 'eu' ? 'Ez dago guardia farmaziarik' : 'Sin farmacias de guardia') }}
           </h4>
           <p style="margin:0 0 16px; color:#6c757d; font-size:0.9em; line-height:1.5;">
-            {{ guardiasMunicipioFiltro
+            {{ busquedaNombre
+              ? (currentLang === 'eu'
+                ? 'Guardiako farmazia bat ere ez dator bat izen horrekin.'
+                : 'Ninguna farmacia de guardia coincide con ese nombre.')
+              : guardiasMunicipioFiltro
               ? (currentLang === 'eu'
                 ? toTitleCase(guardiasMunicipioFiltro) + '-(e)n ez dago guardia farmaziarik gaur.'
                 : 'No se han encontrado farmacias de guardia en ' + toTitleCase(guardiasMunicipioFiltro) + ' para hoy.')
@@ -259,7 +292,8 @@
         </div>
         <ul class="lista-antigua">
           <li *ngFor="let f of a.farmacias">
-            {{ formatearNombre(f.nombre) }} · {{ toTitleCase(f.municipio) }} · {{ f.telefono }}
+            {{ formatearNombre(f.nombre) }} · {{ toTitleCase(f.municipio) }} ·
+            <a [href]="'tel:' + f.telefono">{{ f.telefono }}</a>
           </li>
         </ul>
       </div>

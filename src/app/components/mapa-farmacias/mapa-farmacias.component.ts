@@ -14,6 +14,7 @@ import Point from 'ol/geom/Point';
 import Style from 'ol/style/Style';
 import Icon from 'ol/style/Icon';
 import { fromLonLat, transformExtent } from 'ol/proj';
+import { getDistance } from 'ol/sphere';
 
 import { FarmaciasService, RespuestaGuardias, FarmaciaGuardia } from '../../services/farmacias.service';
 import { Farmacia, TipoGuardia } from '../../models/farmacia.model';
@@ -195,11 +196,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     } else {
       // Al volver al directorio, limpiar filtros de tipo guardia
       this.tiposGuardiaSeleccionados = [];
-      this.farmaciasMostradas = this.farmaciasService.filtrarFarmacias(
-        this.provinciaSeleccionada || undefined,
-        this.municipioSeleccionado || undefined,
-        undefined
-      );
+      this.farmaciasMostradas = this.filtrarDirectorio();
       this.mostrarDirectorioEnMapa(this.farmaciasMostradas);
     }
   }
@@ -436,6 +433,9 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.guardiaSeleccionada = guardia;
     this.farmaciaSeleccionada = null;
 
+    // En móvil y tablet, tocar la lista abre además la ficha
+    if (window.innerWidth <= 1024) this.popupVisible = true;
+
     // Buscar coordenadas en el directorio
     const match = this.buscarEnDirectorio(guardia);
     if (match) {
@@ -472,6 +472,96 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   onChangeMunicipio(): void { this.aplicarFiltros(); }
 
+  // ── Ordenar por cercanía (API de geolocalización) ──────────────────────
+  posicion: [number, number] | null = null;   // [longitud, latitud]
+  buscandoPosicion = false;
+  private distancias = new globalThis.Map<string, number>(); // "Map" es el de OpenLayers
+
+  alternarCercania(): void {
+    if (this.posicion) {                       // segundo clic: desactivar
+      this.posicion = null;
+      return;
+    }
+    const eu = this.currentLang === 'eu';
+    const avisar = (mensaje: string) => this.snackBar.open(mensaje, 'OK', { duration: 6000 });
+
+    if (!navigator.geolocation) {
+      avisar(eu ? 'Nabigatzaileak ez du kokapenik onartzen'
+                : 'Este navegador no permite obtener la ubicación');
+      return;
+    }
+
+    this.buscandoPosicion = true;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        this.distancias.clear();
+        this.posicion = [coords.longitude, coords.latitude];
+        this.buscandoPosicion = false;
+      },
+      error => {
+        this.buscandoPosicion = false;
+        avisar(error.code === error.PERMISSION_DENIED
+          ? (eu ? 'Kokapen-baimena ukatuta dago' : 'No has dado permiso para usar tu ubicación')
+          : (eu ? 'Ezin izan da kokapena lortu' : 'No se ha podido obtener tu ubicación'));
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
+
+  /** Metros en línea recta; MAX_SAFE_INTEGER si no se conocen las coordenadas */
+  private distancia(g: FarmaciaGuardia): number {
+    if (!this.posicion) return Number.MAX_SAFE_INTEGER;
+    const clave = this.clave(g);
+    let metros = this.distancias.get(clave);
+    if (metros === undefined) {
+      const match = this.buscarEnDirectorio(g);
+      metros = match
+        ? getDistance(this.posicion, [+match.properties.longitude, +match.properties.latitude])
+        : Number.MAX_SAFE_INTEGER;
+      // No guardar en caché mientras el directorio no esté cargado
+      if (this.todasFarmacias.length) this.distancias.set(clave, metros);
+    }
+    return metros;
+  }
+
+  distanciaTexto(g: FarmaciaGuardia): string {
+    const m = this.distancia(g);
+    if (m === Number.MAX_SAFE_INTEGER) return '';
+    return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  }
+
+  // ── Buscador por nombre (común a las dos vistas) ──────────────────────
+  busquedaNombre = '';
+
+  /** Minúsculas y sin tildes, para comparar textos */
+  private normalizar(texto: string): string {
+    return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  /** True si el nombre contiene todas las palabras escritas, en cualquier orden */
+  private coincideNombre(nombre: string): boolean {
+    const n = this.normalizar(nombre);
+    return this.normalizar(this.busquedaNombre).split(/\s+/).every(palabra => n.includes(palabra));
+  }
+
+  private filtrarDirectorio(): Farmacia[] {
+    return this.farmaciasService.filtrarFarmacias(
+      this.provinciaSeleccionada || undefined,
+      this.municipioSeleccionado || undefined,
+      this.tiposGuardiaSeleccionados.length > 0 ? this.tiposGuardiaSeleccionados : undefined
+    ).filter(f => this.coincideNombre(this.getNombreFarmacia(f)));
+  }
+
+  onBuscarNombre(): void {
+    this.cerrarPopup();
+    if (this.vistaActiva === 'guardias') {
+      this.mostrarGuardiasEnMapa();
+    } else {
+      this.farmaciasMostradas = this.filtrarDirectorio();
+      this.mostrarDirectorioEnMapa(this.farmaciasMostradas);
+    }
+  }
+
   onCheckTipoGuardia(tipo: TipoGuardia, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     if (checked) {
@@ -484,11 +574,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   aplicarFiltros(): void {
     this.cerrarPopup();
-    this.farmaciasMostradas = this.farmaciasService.filtrarFarmacias(
-      this.provinciaSeleccionada  || undefined,
-      this.municipioSeleccionado  || undefined,
-      this.tiposGuardiaSeleccionados.length > 0 ? this.tiposGuardiaSeleccionados : undefined
-    );
+    this.farmaciasMostradas = this.filtrarDirectorio();
     if (this.farmaciasMostradas.length === 0 && this.tiposGuardiaSeleccionados.length > 0) {
       this.snackBar.open(
         'El directorio no incluye datos de turno. Usa "Guardia HOY" para ver las farmacias de guardia actuales.',
@@ -503,6 +589,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   limpiarFiltros(): void {
     this.provinciaSeleccionada        = '';
     this.municipioSeleccionado        = '';
+    this.busquedaNombre               = '';
     this.tiposGuardiaSeleccionados    = [];
     this.municipios                   = [];
     this.municipioEnabled             = false;
@@ -622,7 +709,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
         const previo = this.guardias?.anteriores?.[clave];
         if (!previo) return [];
         const farmacias = previo.farmacias.filter(f =>
-          !muni || f.municipio.trim().toLowerCase() === muni);
+          (!muni || f.municipio.trim().toLowerCase() === muni) && this.coincideNombre(f.nombre));
         return [{ codigo, nombre, fecha: previo.fecha, farmacias }];
       });
   }
@@ -650,6 +737,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
       lista = lista.filter(g => (g.municipio ?? '').trim().toLowerCase() === muni);
     }
 
+    lista = lista.filter(g => this.coincideNombre(g.nombre));
+
     // Deduplicar: el scraper devuelve una entrada por turno (día, noche, voluntaria)
     const vistos = new Set<string>();
     lista = lista.filter(g => {
@@ -662,7 +751,9 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     // Primero las que están de guardia ahora; después, por municipio
     const abierta = (g: FarmaciaGuardia) => this.estado(g)?.ahora ? 0 : 1;
     return lista.sort((a, b) =>
-      abierta(a) - abierta(b) || (a.municipio ?? '').localeCompare(b.municipio ?? '', 'es'));
+      abierta(a) - abierta(b)
+      || this.distancia(a) - this.distancia(b)
+      || (a.municipio ?? '').localeCompare(b.municipio ?? '', 'es'));
   }
 
   onCambioProvinciaGuardias(): void {
