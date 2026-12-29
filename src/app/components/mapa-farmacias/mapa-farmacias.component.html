@@ -279,7 +279,8 @@
         </div>
         <ul class="lista-antigua">
           <li *ngFor="let f of a.farmacias">
-            {{ formatearNombre(f.nombre) }} · {{ toTitleCase(f.municipio) }} · {{ f.telefono }}
+            {{ formatearNombre(f.nombre) }} · {{ toTitleCase(f.municipio) }} ·
+            <a [href]="'tel:' + f.telefono">{{ f.telefono }}</a>
           </li>
         </ul>
       </div>
