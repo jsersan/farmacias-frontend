@@ -50,8 +50,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   // ── Datos: guardias ─────────────────────────────────────────────────
   guardias: RespuestaGuardias | null = null;
   guardiasProvinciaSel = '';          // '' = todas
-  guardiasMunicipioFiltro = '';       // municipio seleccionado en la vista guardias
-  private municipioGuardiaPendiente = ''; // municipio heredado a aplicar tras cargar guardias
+  guardiasMunicipioFiltro = '';       // municipio seleccionado en la vista guardias // municipio heredado a aplicar tras cargar guardias
 
   // ── Filtros directorio ──────────────────────────────────────────────
   provincias:             string[] = [];
@@ -150,13 +149,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
         } else {
           this.snackBar.open(`${datos.total} farmacias de guardia cargadas`, 'OK', { duration: 3000 });
 
-          // Aplicar municipio heredado del directorio (si quedó pendiente)
-          if (this.municipioGuardiaPendiente) {
-            const match = this.getMunicipiosGuardia()
-              .find(m => m.trim().toLowerCase() === this.municipioGuardiaPendiente);
-            this.guardiasMunicipioFiltro = match ?? '';
-            this.municipioGuardiaPendiente = '';
-          }
+          // Ajustar el nombre del municipio elegido al de los datos recién cargados
+          this.guardiasMunicipioFiltro = this.municipioDeGuardia(this.guardiasMunicipioFiltro);
 
           this.mostrarGuardiasEnMapa();
         }
@@ -170,37 +164,66 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   }
 
   // ── Cambio de vista ──────────────────────────────────────────────────
+  // ── La provincia y el municipio se mantienen al cambiar de vista ──────
+
+  /**
+   * Busca un municipio en una lista aunque esté escrito de otra forma:
+   * "ARRASATE / MONDRAGÓN" (directorio) = "Arrasate Mondragón" (guardias)
+   */
+  private buscarMunicipio(nombre: string, lista: string[]): string | undefined {
+    const palabras = (t: string) => this.normalizar(t).split(/[^a-z0-9]+/).filter(Boolean);
+    const buscado = palabras(nombre);
+    return lista.find(m => palabras(m).join(' ') === buscado.join(' '))
+      // Si no, basta con que un nombre contenga todas las palabras del otro
+      ?? lista.find(m => {
+        const otro = palabras(m);
+        const [corto, largo] = otro.length < buscado.length ? [otro, buscado] : [buscado, otro];
+        return corto.length > 0 && corto.every(p => largo.includes(p));
+      });
+  }
+
+  /** Traduce el municipio elegido al nombre que usan los datos de guardia */
+  private municipioDeGuardia(nombre: string): string {
+    this.guardiasMunicipioFiltro = '';   // para que la lista no incluya el anterior
+    if (!nombre) return '';
+    // Si hoy no tiene guardia se conserva igualmente la selección
+    return this.buscarMunicipio(nombre, this.getMunicipiosGuardia()) ?? nombre;
+  }
+
+  private copiarFiltrosAGuardias(): void {
+    this.guardiasProvinciaSel = this.provinciaSeleccionada.toUpperCase();
+    this.guardiasMunicipioFiltro = this.municipioDeGuardia(this.municipioSeleccionado);
+  }
+
+  private copiarFiltrosADirectorio(): void {
+    let provincia = this.guardiasProvinciaSel;
+    const municipio = this.guardiasMunicipioFiltro
+      ? this.buscarMunicipio(this.guardiasMunicipioFiltro,
+          this.farmaciasService.getMunicipios(provincia || undefined)) ?? ''
+      : '';
+
+    // En el directorio el municipio necesita provincia: se deduce si hace falta
+    if (municipio && !provincia) {
+      provincia = this.farmaciasService.filtrarFarmacias(undefined, municipio)[0]?.properties.territory ?? '';
+    }
+
+    this.provinciaSeleccionada = provincia;
+    this.municipios            = provincia ? this.farmaciasService.getMunicipios(provincia) : [];
+    this.municipioEnabled      = !!provincia;
+    this.municipioSeleccionado = municipio;
+  }
+
   cambiarVista(vista: VistaActiva): void {
+    if (vista === this.vistaActiva) return;
     this.vistaActiva = vista;
     this.cerrarPopup();
 
     if (vista === 'guardias') {
-      // Arrastrar filtros del directorio → guardias
-      if (this.provinciaSeleccionada) {
-        const prov = this.provinciaSeleccionada.toUpperCase();
-        if (prov.includes('GIPUZKOA'))                                       this.guardiasProvinciaSel = 'GIPUZKOA';
-        else if (prov.includes('ARABA') || prov.includes('ALAVA') || prov.includes('ÁLAVA')) this.guardiasProvinciaSel = 'ARABA';
-        else if (prov.includes('BIZKAIA'))                                   this.guardiasProvinciaSel = 'BIZKAIA';
-      }
-      // Heredar municipio del directorio, casándolo con un municipio de guardia real
-      const muniDir = (this.municipioSeleccionado || '').trim().toLowerCase();
-      if (muniDir && this.guardias) {
-        const match = this.getMunicipiosGuardia()
-          .find(m => m.trim().toLowerCase() === muniDir);
-        this.guardiasMunicipioFiltro = match ?? '';
-      } else {
-        this.guardiasMunicipioFiltro = '';
-      }
-
-      if (!this.guardias) {
-        // Guardias aún no cargadas: recordar el municipio para aplicarlo tras la carga
-        this.municipioGuardiaPendiente = muniDir || '';
-        this.cargarGuardias();
-      } else {
-        this.mostrarGuardiasEnMapa();
-      }
+      this.copiarFiltrosAGuardias();
+      if (!this.guardias) this.cargarGuardias();
+      else this.mostrarGuardiasEnMapa();
     } else {
-      // Al volver al directorio, limpiar filtros de tipo guardia
+      this.copiarFiltrosADirectorio();
       this.tiposGuardiaSeleccionados = [];
       this.farmaciasMostradas = this.filtrarDirectorio();
       this.mostrarDirectorioEnMapa(this.farmaciasMostradas);
@@ -789,7 +812,9 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     else                       lista = [];
 
     const deAyer = this.activasDeAyer().filter(g => !p || g.provincia === p);
-    return Array.from(new Set([...lista, ...deAyer].map(g => (g.municipio ?? '').trim())))
+    // El municipio elegido aparece siempre, aunque hoy no tenga guardia
+    return Array.from(new Set([...lista.map(g => g.municipio), ...deAyer.map(g => g.municipio),
+                               this.guardiasMunicipioFiltro].map(m => (m ?? '').trim())))
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'es'));
   }
