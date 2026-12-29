@@ -1497,3 +1497,114 @@ $shadow:       0 8px 32px rgba(0, 0, 0, 0.2);
   color: #155724;
   font-weight: 600;
 }
+
+// ── Ficha en móvil y tablet: panel inferior ─────────────────────────────────
+// El límite (1024px) coincide con el de ajustarPosicionPopup() en el .ts
+@media (max-width: 1024px) {
+  .mapa-container .main-map .farmacia-popup,
+  .farmacia-popup {
+    position: fixed;
+    // !important para anular la posición en píxeles puesta por la plantilla
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 80vh;
+    max-height: 80dvh; // descuenta las barras del navegador móvil
+    border-radius: 16px 16px 0 0;
+    overflow: hidden;
+
+    &::after { display: none; }
+
+    .popup-closer { width: 44px; height: 44px; }
+
+    .popup-header {
+      flex-shrink: 0;
+      min-height: 0;
+      padding: 14px 64px 14px 16px; // hueco para el botón de cerrar
+
+      .farmacia-icon { width: 44px; height: 44px; }
+      h3 { font-size: 1.05em; }
+    }
+
+    .popup-content {
+      flex: 1;
+      min-height: 0;       // permite el desplazamiento dentro del flex
+      max-height: none;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 8px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+
+      .info-row a { min-height: 44px; align-items: center; font-size: 1.1em; }
+    }
+  }
+}
+
+// ── Móvil: cabecera en dos filas y panel con un solo desplazamiento ─────────
+@media (max-width: 768px) {
+  :host {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-header {
+    height: auto;
+    flex-shrink: 0;
+    padding: 8px 12px;
+
+    .header-content { flex-wrap: wrap; gap: 8px; }
+    .vista-tabs { order: 3; width: 100%; margin-left: 0; }
+    .vista-tab { flex: 1; min-height: 40px; }
+    .language-selector { margin-right: 0; }
+  }
+
+  .mapa-container {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    width: 100%;
+
+    .sidebar {
+      min-width: 0;
+      max-height: 50%;
+      flex-shrink: 0;
+      padding: 12px;
+
+      > *, .guardias-list { flex: none; }
+      .guardias-list { max-height: none; overflow: visible; }
+    }
+
+    .main-map {
+      flex: 1;
+      min-height: 0;
+      height: auto;
+    }
+  }
+}
+
+// ── Teléfono (vertical u horizontal): ficha a pantalla completa ─────────────
+// top y bottom a 0 siguen la zona visible, con o sin las barras de Safari
+@media (max-width: 768px), (max-height: 500px) and (max-width: 1024px) {
+  .mapa-container .main-map .farmacia-popup,
+  .farmacia-popup {
+    position: fixed;
+    top: 0 !important;
+    bottom: 0;
+    left: 0 !important;
+    right: 0;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    z-index: 10000;
+  }
+}
