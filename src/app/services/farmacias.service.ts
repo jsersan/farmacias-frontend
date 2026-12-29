@@ -13,6 +13,7 @@ export interface FarmaciaGuardia {
   municipio: string;
   telefono:  string;
   provincia: string;  // 'GIPUZKOA' | 'ARABA' | 'BIZKAIA'
+  horario?:  string;
 }
 
 export interface RespuestaGuardias {
@@ -23,6 +24,13 @@ export interface RespuestaGuardias {
   alava:     FarmaciaGuardia[];
   bizkaia:   FarmaciaGuardia[];
   errores:   string[];
+  /** Turnos de noche que empezaron ayer */
+  nocheAyer?: FarmaciaGuardia[];
+  /** Últimos datos buenos de las provincias que hoy han fallado */
+  anteriores?: Partial<Record<'gipuzkoa' | 'alava' | 'bizkaia', {
+    fecha: string;
+    farmacias: FarmaciaGuardia[];
+  }>>;
 }
 
 @Injectable({ providedIn: 'root' })

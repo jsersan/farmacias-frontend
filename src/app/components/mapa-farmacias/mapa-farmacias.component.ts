@@ -49,7 +49,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   // ── Datos: guardias ─────────────────────────────────────────────────
   guardias: RespuestaGuardias | null = null;
   guardiasProvinciaSel = '';          // '' = todas
-  guardiasMunicipioFiltro = '';       // municipio heredado del directorio
+  guardiasMunicipioFiltro = '';       // municipio seleccionado en la vista guardias
+  private municipioGuardiaPendiente = ''; // municipio heredado a aplicar tras cargar guardias
 
   // ── Filtros directorio ──────────────────────────────────────────────
   provincias:             string[] = [];
@@ -95,6 +96,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   }
 
   ngOnInit(): void {
+    // Actualiza el estado "de guardia ahora" cada minuto
+    setInterval(() => this.ahora = new Date(), 60000);
     this.cargarDatos();
   }
 
@@ -125,9 +128,9 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   // ── Carga guardias HOY ───────────────────────────────────────────────
   cargarGuardias(): void {
     this.cargandoGuardias = true;
-    const provincia = this.guardiasProvinciaSel || undefined;
 
-    this.farmaciasService.cargarGuardias(provincia).subscribe({
+    // Siempre cargar TODAS las provincias; el filtrado se hace en el cliente
+    this.farmaciasService.cargarGuardias().subscribe({
       next: (datos: RespuestaGuardias) => {
         this.guardias         = datos;
         this.cargandoGuardias = false;
@@ -139,6 +142,15 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
           );
         } else {
           this.snackBar.open(`${datos.total} farmacias de guardia cargadas`, 'OK', { duration: 3000 });
+
+          // Aplicar municipio heredado del directorio (si quedó pendiente)
+          if (this.municipioGuardiaPendiente) {
+            const match = this.getMunicipiosGuardia()
+              .find(m => m.trim().toLowerCase() === this.municipioGuardiaPendiente);
+            this.guardiasMunicipioFiltro = match ?? '';
+            this.municipioGuardiaPendiente = '';
+          }
+
           this.mostrarGuardiasEnMapa();
         }
       },
@@ -163,9 +175,19 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
         else if (prov.includes('ARABA') || prov.includes('ALAVA') || prov.includes('ÁLAVA')) this.guardiasProvinciaSel = 'ARABA';
         else if (prov.includes('BIZKAIA'))                                   this.guardiasProvinciaSel = 'BIZKAIA';
       }
-      this.guardiasMunicipioFiltro = this.municipioSeleccionado || '';
+      // Heredar municipio del directorio, casándolo con un municipio de guardia real
+      const muniDir = (this.municipioSeleccionado || '').trim().toLowerCase();
+      if (muniDir && this.guardias) {
+        const match = this.getMunicipiosGuardia()
+          .find(m => m.trim().toLowerCase() === muniDir);
+        this.guardiasMunicipioFiltro = match ?? '';
+      } else {
+        this.guardiasMunicipioFiltro = '';
+      }
 
       if (!this.guardias) {
+        // Guardias aún no cargadas: recordar el municipio para aplicarlo tras la carga
+        this.municipioGuardiaPendiente = muniDir || '';
         this.cargarGuardias();
       } else {
         this.mostrarGuardiasEnMapa();
@@ -353,7 +375,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.farmaciaSeleccionada = farmacia;
     this.guardiaSeleccionada  = null;
     this.tooltipVisible = false;
-    this.popupPosition  = { x: pixel[0], y: pixel[1] };
+    this.popupPosition  = this.ajustarPosicionPopup(pixel);
     this.popupVisible   = true;
   }
 
@@ -362,8 +384,44 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.guardiaSeleccionada  = guardia;
     this.farmaciaSeleccionada = null;
     this.tooltipVisible = false;
-    this.popupPosition  = { x: pixel[0], y: pixel[1] };
+    this.popupPosition  = this.ajustarPosicionPopup(pixel);
     this.popupVisible   = true;
+  }
+
+  /**
+   * Ajusta (clamp) la posición del popup para que no se salga del mapa.
+   * El popup se ancla por su esquina superior izquierda en (left, top), así que
+   * ocupa [x, x+ancho] en horizontal y [y, y+alto] en vertical. Si se sale por
+   * algún borde, lo recolocamos hacia dentro.
+   * Como el popup usa *ngIf y aún no está en el DOM al hacer clic, usamos
+   * dimensiones estimadas a partir del CSS (suficiente para el encuadre).
+   */
+  private ajustarPosicionPopup(pixel: number[]): { x: number; y: number } {
+    const mapEl = this.map.getTargetElement() as HTMLElement;
+    const w = mapEl?.clientWidth  ?? window.innerWidth;
+    const h = mapEl?.clientHeight ?? window.innerHeight;
+
+    // En móvil/tablet el CSS ya centra el popup con position:fixed, así que
+    // la posición en píxeles se ignora; no hace falta clamp aquí.
+    if (w <= 1024) return { x: pixel[0], y: pixel[1] };
+
+    // Estimaciones (ver .farmacia-popup en el SCSS): ancho ~470, alto máx ~520.
+    const popupW = 470;
+    const popupH = 520;
+    const margen = 12;            // separación mínima con el borde del mapa
+
+    let x = pixel[0];
+    let y = pixel[1];
+
+    // Eje X: el popup ocupa [x, x + popupW]
+    if (x + popupW > w - margen) x = w - margen - popupW;   // se salía por la derecha
+    if (x < margen)             x = margen;                 // se salía por la izquierda
+
+    // Eje Y: el popup ocupa [y, y + popupH]
+    if (y + popupH > h - margen) y = h - margen - popupH;   // se salía por abajo
+    if (y < margen)             y = margen;                 // se salía por arriba
+
+    return { x, y };
   }
 
   cerrarPopup(): void {
@@ -401,12 +459,12 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   // ── Filtros directorio ────────────────────────────────────────────────
   onChangeProvincia(): void {
+    this.municipioSeleccionado = '';
     if (this.provinciaSeleccionada) {
       this.municipios      = this.farmaciasService.getMunicipios(this.provinciaSeleccionada);
       this.municipioEnabled = true;
     } else {
       this.municipios       = [];
-      this.municipioSeleccionado = '';
       this.municipioEnabled = false;
     }
     this.aplicarFiltros();
@@ -454,6 +512,121 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.map.getView().fit(this.euskadiExtent, { duration: 400, padding: [30,30,30,30], maxZoom: 9 });
   }
 
+  // ── Estado según la hora (del dispositivo) ────────────────────────────
+  ahora = new Date();
+
+  private clave(g: FarmaciaGuardia): string {
+    return `${g.telefono}-${g.nombre}`.toLowerCase().replace(/\s/g, '');
+  }
+
+  /** Convierte el horario en tramos [inicio, fin] en minutos */
+  private tramos(g: FarmaciaGuardia): [number, number][] {
+    return Array.from(
+      (g.horario ?? '').matchAll(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g),
+      m => [+m[1] * 60 + +m[2], +m[3] * 60 + +m[4]] as [number, number]
+    );
+  }
+
+  private minutos(): number {
+    return this.ahora.getHours() * 60 + this.ahora.getMinutes();
+  }
+
+  private hhmm(min: number): string {
+    const dos = (n: number) => String(n).padStart(2, '0');
+    return `${dos(Math.floor(min / 60))}:${dos(min % 60)}`;
+  }
+
+  /** Turnos de ayer que todavía no han terminado */
+  private activasDeAyer(): FarmaciaGuardia[] {
+    if (!this.guardias) return [];
+    const ayer = new Date(this.ahora);
+    ayer.setDate(ayer.getDate() - 1);
+    const dia = new Date(this.guardias.fecha).toDateString();
+
+    let lista: FarmaciaGuardia[] = [];
+    if (dia === this.ahora.toDateString()) {
+      lista = this.guardias.nocheAyer ?? [];
+    } else if (dia === ayer.toDateString()) {
+      // Pasada la medianoche y aún sin actualizar: lo recibido es "ayer"
+      lista = [...this.guardias.gipuzkoa, ...this.guardias.alava, ...this.guardias.bizkaia];
+    }
+    const t = this.minutos();
+    return lista.filter(g => this.tramos(g).some(([ini, fin]) => fin <= ini && t < fin));
+  }
+
+  estado(g: FarmaciaGuardia): { ahora: boolean; texto: string } | null {
+    const eu = this.currentLang === 'eu';
+    const t = this.minutos();
+    const hasta = (fin: number) => ({
+      ahora: true,
+      texto: eu ? `Orain guardian (${this.hhmm(fin)} arte)` : `De guardia ahora (hasta las ${this.hhmm(fin)})`
+    });
+
+    const deAyer = this.activasDeAyer().find(a => this.clave(a) === this.clave(g));
+    if (deAyer) {
+      const tramo = this.tramos(deAyer).find(([ini, fin]) => fin <= ini && t < fin);
+      if (tramo) return hasta(tramo[1]);
+    }
+
+    // Con datos de otro día no se puede afirmar nada
+    if (this.datosCaducados()) return null;
+
+    const tramos = this.tramos(g);
+    if (!tramos.length) return null;
+
+    const activo = tramos.find(([ini, fin]) => t >= ini && (fin <= ini || t < fin));
+    if (activo) return hasta(activo[1]);
+
+    const proximos = tramos.map(([ini]) => ini).filter(ini => ini > t);
+    if (proximos.length) {
+      const ini = this.hhmm(Math.min(...proximos));
+      return { ahora: false, texto: eu ? `Guardia ${ini}etatik aurrera` : `A partir de las ${ini}` };
+    }
+    return { ahora: false, texto: eu ? 'Guardia amaituta' : 'Guardia terminada' };
+  }
+
+  /** Antes de las 09:00: provincias de las que falta la guardia que empezó ayer */
+  provinciasSinNoche(): { codigo: string; nombre: string }[] {
+    if (!this.guardias || this.minutos() >= 9 * 60) return [];
+    const deAyer = this.activasDeAyer();
+
+    return ([
+      ['alava',    'ARABA',    'Araba / Álava'],
+      ['bizkaia',  'BIZKAIA',  'Bizkaia'],
+      ['gipuzkoa', 'GIPUZKOA', 'Gipuzkoa']
+    ] as const)
+      .filter(([, codigo]) => !this.guardiasProvinciaSel || this.guardiasProvinciaSel === codigo)
+      .filter(([clave, codigo]) =>
+        !deAyer.some(g => g.provincia === codigo) &&
+        !this.guardias![clave].some(g => this.estado(g)?.ahora))
+      .map(([, codigo, nombre]) => ({ codigo, nombre }));
+  }
+
+  // ── Datos antiguos ────────────────────────────────────────────────────
+  /** True si la respuesta del backend no es de hoy */
+  datosCaducados(): boolean {
+    return !!this.guardias &&
+      new Date(this.guardias.fecha).toDateString() !== new Date().toDateString();
+  }
+
+  /** Provincias sin datos de hoy, respetando los filtros */
+  getAnteriores() {
+    const muni = this.guardiasMunicipioFiltro.trim().toLowerCase();
+    return ([
+      ['alava',    'ARABA',    'Araba / Álava'],
+      ['bizkaia',  'BIZKAIA',  'Bizkaia'],
+      ['gipuzkoa', 'GIPUZKOA', 'Gipuzkoa']
+    ] as const)
+      .filter(([, codigo]) => !this.guardiasProvinciaSel || this.guardiasProvinciaSel === codigo)
+      .flatMap(([clave, codigo, nombre]) => {
+        const previo = this.guardias?.anteriores?.[clave];
+        if (!previo) return [];
+        const farmacias = previo.farmacias.filter(f =>
+          !muni || f.municipio.trim().toLowerCase() === muni);
+        return [{ codigo, nombre, fecha: previo.fecha, farmacias }];
+      });
+  }
+
   // ── Guardia: lista por provincia ──────────────────────────────────────
   getGuardiasFiltradas(): FarmaciaGuardia[] {
     if (!this.guardias) return [];
@@ -465,15 +638,16 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     else if (p === 'BIZKAIA')  lista = [...this.guardias.bizkaia];
     else lista = [];
 
-    // Filtrar por municipio si viene heredado del directorio
+    // Añadir los turnos de ayer que siguen abiertos
+    const codigo = (g: FarmaciaGuardia) => g.provincia.toUpperCase();
+    const yaEstan = new Set(lista.map(g => this.clave(g)));
+    lista.push(...this.activasDeAyer().filter(g =>
+      (!p || codigo(g) === p) && !yaEstan.has(this.clave(g))));
+
+    // Filtrar por municipio seleccionado en el <select> de guardias
     if (this.guardiasMunicipioFiltro) {
-      const muni = this.guardiasMunicipioFiltro.toLowerCase();
-      lista = lista.filter(g => {
-        // Solo municipio y dirección (Bizkaia pone el municipio en dirección)
-        // NO incluir nombre: apellidos como "Ercilla Arrasate" darían falsos positivos
-        const texto = [g.municipio, g.direccion].join(' ').toLowerCase();
-        return texto.includes(muni.slice(0, 5));
-      });
+      const muni = this.guardiasMunicipioFiltro.trim().toLowerCase();
+      lista = lista.filter(g => (g.municipio ?? '').trim().toLowerCase() === muni);
     }
 
     // Deduplicar: el scraper devuelve una entrada por turno (día, noche, voluntaria)
@@ -485,18 +659,49 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
       return true;
     });
 
-    return lista.sort((a, b) => (a.municipio ?? '').localeCompare(b.municipio ?? '', 'es'));
+    // Primero las que están de guardia ahora; después, por municipio
+    const abierta = (g: FarmaciaGuardia) => this.estado(g)?.ahora ? 0 : 1;
+    return lista.sort((a, b) =>
+      abierta(a) - abierta(b) || (a.municipio ?? '').localeCompare(b.municipio ?? '', 'es'));
   }
 
   onCambioProvinciaGuardias(): void {
-    // Al cambiar provincia manualmente, limpiar filtro de municipio heredado
+    // Al cambiar provincia manualmente, limpiar filtro de municipio
     this.guardiasMunicipioFiltro = '';
     this.mostrarGuardiasEnMapa();
   }
 
+  /** Cambio de municipio en la vista de guardias */
+  onCambioMunicipioGuardias(): void {
+    this.cerrarPopup();
+    this.mostrarGuardiasEnMapa();
+  }
+
+  /**
+   * Municipios que SÍ tienen farmacia de guardia hoy, según la provincia
+   * seleccionada. Alimenta el <select> de municipio de la vista guardias.
+   */
+  getMunicipiosGuardia(): string[] {
+    if (!this.guardias) return [];
+    const p = this.guardiasProvinciaSel;
+    let lista: FarmaciaGuardia[];
+    if (!p)                    lista = [...this.guardias.gipuzkoa, ...this.guardias.alava, ...this.guardias.bizkaia];
+    else if (p === 'GIPUZKOA') lista = this.guardias.gipuzkoa;
+    else if (p === 'ARABA')    lista = this.guardias.alava;
+    else if (p === 'BIZKAIA')  lista = this.guardias.bizkaia;
+    else                       lista = [];
+
+    const deAyer = this.activasDeAyer().filter(g => !p || g.provincia === p);
+    return Array.from(new Set([...lista, ...deAyer].map(g => (g.municipio ?? '').trim())))
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
   limpiarFiltroMunicipioGuardias(): void {
-    // Volver al directorio mostrando todas las farmacias del municipio seleccionado
-    this.cambiarVista('directorio');
+    // Quitar el filtro de municipio sin salir de la vista de guardias
+    this.guardiasMunicipioFiltro = '';
+    this.cerrarPopup();
+    this.mostrarGuardiasEnMapa();
   }
 
   // ── Helpers UI ────────────────────────────────────────────────────────
@@ -523,6 +728,11 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     return text.toLowerCase().split(/[\s/-]+/)
       .map(w => lower.includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))
       .join(' ').replace(/\s+\//g,'/').replace(/\/\s+/g,'/');
+  }
+
+  /** Horario que envía el scraper (p. ej. "09:00 - 22:00"); vacío si no lo hay */
+  getHorario(guardia: FarmaciaGuardia): string {
+    return (guardia as any).horario ?? '';
   }
 
   getTiposGuardiaFarmacia(farmacia: Farmacia): string[] {

@@ -1461,3 +1461,32 @@ $shadow:       0 8px 32px rgba(0, 0, 0, 0.2);
     box-shadow: 0 3px 8px rgba(220,53,69,0.35);
   }
 }
+.aviso-antiguo {
+  background: #fff3cd;
+  border: 1px solid #ffc107;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  font-size: 0.85em;
+}
+
+.lista-antigua {
+  color: #777;
+  font-size: 0.85em;
+  padding-left: 18px;
+}
+
+.estado {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 0.8em;
+  background: #e9ecef;
+  color: #555;
+}
+
+.estado.abierta {
+  background: #d4edda;
+  color: #155724;
+  font-weight: 600;
+}

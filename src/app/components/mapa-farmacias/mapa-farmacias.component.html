@@ -53,7 +53,7 @@
         <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
         <select [(ngModel)]="provinciaSeleccionada" (change)="onChangeProvincia()">
           <option value="">{{ currentLang === 'eu' ? 'Guztiak' : 'Todas' }}</option>
-          <option *ngFor="let prov of provincias" [value]="prov">{{ toTitleCase(prov) }}</option>
+          <option *ngFor="let prov of provincias" [value]="prov">{{ prov.toUpperCase().startsWith('ARA') ? 'Araba / Álava' : toTitleCase(prov) }}</option>
         </select>
       </div>
 
@@ -134,28 +134,36 @@
 
     <!-- Datos cargados -->
     <ng-container *ngIf="!cargandoGuardias && guardias">
-      <!-- Filtro provincia — mismo estilo que Directorio -->
+      <!-- Filtro provincia + municipio — mismo estilo que Directorio -->
       <div class="filters">
         <div class="filter-group">
           <label>{{ currentLang === 'eu' ? 'Lurralde Historikoa' : 'Provincia' }}</label>
           <select [(ngModel)]="guardiasProvinciaSel" (change)="onCambioProvinciaGuardias()">
             <option value="">{{ currentLang === 'eu' ? 'Guztiak' : 'Todas' }}</option>
-            <option value="GIPUZKOA">Gipuzkoa</option>
-            <option value="ARABA">Araba</option>
+            <option value="ARABA">Araba / Álava</option>
             <option value="BIZKAIA">Bizkaia</option>
+            <option value="GIPUZKOA">Gipuzkoa</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label>{{ currentLang === 'eu' ? 'Udalerria' : 'Municipio' }}</label>
+          <select [(ngModel)]="guardiasMunicipioFiltro" (change)="onCambioMunicipioGuardias()">
+            <option value="">{{ currentLang === 'eu' ? 'Guztiak' : 'Todos' }}</option>
+            <option *ngFor="let muni of getMunicipiosGuardia()" [value]="muni">{{ toTitleCase(muni) }}</option>
           </select>
         </div>
       </div>
 
-      <!-- Aviso de filtro por municipio heredado del directorio -->
-      <div *ngIf="guardiasMunicipioFiltro" class="aviso-directorio" style="margin-bottom:12px">
+      <!-- Aviso del municipio filtrado, con opción de quitarlo -->
+      <div *ngIf="guardiasMunicipioFiltro" class="aviso-directorio" style="margin-top:4px; margin-bottom:12px">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="#ff9800"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
         <span>{{ currentLang === 'eu'
           ? 'Guardiako farmaziak: ' + toTitleCase(guardiasMunicipioFiltro)
           : 'Farmacias de guardia en: ' + toTitleCase(guardiasMunicipioFiltro) }}</span>
         <button (click)="limpiarFiltroMunicipioGuardias()" class="btn-ir-guardias"
                 style="background:linear-gradient(135deg,#28a745,#20c997)">
-          📋 {{ currentLang === 'eu' ? 'Farmazia guztiak' : 'Todas las farmacias' }}
+          📋 {{ currentLang === 'eu' ? 'Udalerri guztiak' : 'Todos los municipios' }}
         </button>
       </div>
 
@@ -164,6 +172,24 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="#28a745"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
         {{ currentLang === 'eu' ? 'Eguneratua:' : 'Actualizado:' }}
         {{ guardias.fecha | date:'dd/MM/yyyy HH:mm' }}
+      </div>
+
+      <!-- Aviso: toda la respuesta es antigua -->
+      <div *ngIf="datosCaducados()" class="aviso-antiguo">
+        ⚠️ {{ currentLang === 'eu'
+          ? 'Datu hauek ez dira gaurkoak. Baliteke farmazia hauek gaur guardian ez egotea.'
+          : 'Estos datos no son de hoy. Puede que estas farmacias no estén de guardia hoy.' }}
+      </div>
+
+      <!-- Aviso: falta la guardia nocturna que empezó ayer -->
+      <div *ngFor="let p of provinciasSinNoche()" class="aviso-antiguo">
+        ⚠️ {{ p.nombre }}:
+        {{ currentLang === 'eu'
+          ? 'ez dugu bart hasitako gaueko guardiaren daturik.'
+          : 'no tenemos el dato de la guardia nocturna que empezó ayer.' }}
+        <a [href]="getUrlConsultaGuardia(p.codigo)" target="_blank" rel="noopener">
+          {{ currentLang === 'eu' ? 'Kontsultatu elkargoan' : 'Consúltalo en el colegio' }}
+        </a>
       </div>
 
       <!-- Lista de farmacias de guardia -->
@@ -182,6 +208,7 @@
             <strong>{{ formatearNombre(g.nombre) }}</strong>
             <span class="guardia-municipio">📍 {{ toTitleCase(g.municipio) }}</span>
             <span *ngIf="g.direccion" class="guardia-direccion">{{ g.direccion }}</span>
+            <span *ngIf="estado(g) as e" class="estado" [class.abierta]="e.ahora">{{ e.texto }}</span>
             <a *ngIf="g.telefono" [href]="'tel:' + g.telefono" class="guardia-tel" (click)="$event.stopPropagation()">
               📞 {{ g.telefono }}
             </a>
@@ -205,9 +232,36 @@
             }}
           </p>
           <button *ngIf="guardiasMunicipioFiltro" (click)="limpiarFiltroMunicipioGuardias()" class="btn-cargar-guardias">
-            📋 {{ currentLang === 'eu' ? 'Farmazia guztiak ikusi' : 'Ver todas las farmacias' }}
+            📋 {{ currentLang === 'eu' ? 'Udalerri guztiak ikusi' : 'Ver todos los municipios' }}
           </button>
+
+          <a *ngIf="guardiasProvinciaSel"
+             [href]="getUrlConsultaGuardia(guardiasProvinciaSel)"
+             target="_blank" rel="noopener noreferrer"
+             style="display:inline-block; margin-top:8px; padding:10px 18px; background:#2e7d32; color:#fff; text-decoration:none; border-radius:8px; font-size:0.9em; font-weight:500;">
+            🔗 {{ currentLang === 'eu' ? 'Kontsultatu elkargo ofizialaren webgunean' : 'Consultar en la web oficial del colegio' }}
+          </a>
         </div>
+      </div>
+
+      <!-- Últimos datos buenos de las provincias sin datos de hoy -->
+      <div *ngFor="let a of getAnteriores()">
+        <div class="aviso-antiguo">
+          ⚠️ {{ a.nombre }}:
+          {{ currentLang === 'eu'
+            ? 'gaurko daturik ez. Azken zerrendaren data:'
+            : 'sin datos de hoy. Última lista del' }}
+          {{ a.fecha | date:'dd/MM/yyyy' }}.
+          {{ currentLang === 'eu' ? 'Baliteke gaur guardian ez egotea.' : 'Puede que hoy no estén de guardia.' }}
+          <a [href]="getUrlConsultaGuardia(a.codigo)" target="_blank" rel="noopener">
+            {{ currentLang === 'eu' ? 'Egiaztatu elkargoaren webgunean' : 'Compruébalo en la web del colegio' }}
+          </a>
+        </div>
+        <ul class="lista-antigua">
+          <li *ngFor="let f of a.farmacias">
+            {{ formatearNombre(f.nombre) }} · {{ toTitleCase(f.municipio) }} · {{ f.telefono }}
+          </li>
+        </ul>
       </div>
 
       <!-- Botón refrescar -->
@@ -316,6 +370,9 @@
       </div>
 
       <div class="popup-content">
+        <div class="info-row" *ngIf="estado(guardiaSeleccionada) as e">
+          <span class="estado" [class.abierta]="e.ahora">{{ e.texto }}</span>
+        </div>
         <div class="info-row" *ngIf="guardiaSeleccionada.direccion">
           <strong>{{ currentLang === 'eu' ? 'HELBIDEA' : 'DIRECCIÓN' }}:</strong>
           <span>{{ guardiaSeleccionada.direccion }}</span>
@@ -327,6 +384,11 @@
         <div class="info-row" *ngIf="guardiaSeleccionada.telefono">
           <strong>{{ currentLang === 'eu' ? 'TELEFONOA' : 'TELÉFONO' }}:</strong>
           <a [href]="'tel:' + guardiaSeleccionada.telefono">{{ guardiaSeleccionada.telefono }}</a>
+        </div>
+
+        <div class="info-row" *ngIf="getHorario(guardiaSeleccionada) as horario">
+          <strong>{{ currentLang === 'eu' ? 'ZAINTZA ORDUTEGIA' : 'HORARIO DE GUARDIA' }}:</strong>
+          <span>{{ horario }}</span>
         </div>
       </div>
     </div>

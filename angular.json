@@ -27,8 +27,9 @@
             "inlineStyleLanguage": "scss",
             "assets": [
               "src/favicon.ico",
+              "src/favicon.svg",
               "src/assets"
-            ],
+            ]
             "styles": [
               "@angular/material/prebuilt-themes/indigo-pink.css",
               "node_modules/ol/ol.css",
@@ -38,8 +39,8 @@
           },
           "configurations": {
             "production": {
-              "baseHref": "/angular/farmacia-guardia/",
-              "deployUrl": "/angular/farmacia-guardia/",
+              "baseHref": "/angular/openlayer/farmacias-guardia/",
+              "deployUrl": "/angular/openlayer/farmacias-guardia/",
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
