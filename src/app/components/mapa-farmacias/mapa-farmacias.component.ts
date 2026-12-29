@@ -432,6 +432,9 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     this.guardiaSeleccionada = guardia;
     this.farmaciaSeleccionada = null;
 
+    // En móvil y tablet, tocar la lista abre además la ficha
+    if (window.innerWidth <= 1024) this.popupVisible = true;
+
     // Buscar coordenadas en el directorio
     const match = this.buscarEnDirectorio(guardia);
     if (match) {
