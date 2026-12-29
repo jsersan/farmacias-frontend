@@ -348,7 +348,6 @@ Ideas para practicar **Desarrollo Web en Entorno Cliente**:
 |---|---|---|
 | 🟡 Medio | Crear un *pipe* para formatear nombres | Pipes propios |
 | 🟡 Medio | Guardar el idioma elegido | `localStorage` |
-| 🟡 Medio | Ordenar por cercanía al usuario | API de geolocalización |
 | 🔴 Avanzado | Extraer la lista de guardias a un componente | `@Input`, `@Output` |
 | 🔴 Avanzado | Probar `estado()` con distintas horas | Jasmine, simulación del reloj |
 
