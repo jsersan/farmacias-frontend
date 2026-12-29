@@ -195,11 +195,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     } else {
       // Al volver al directorio, limpiar filtros de tipo guardia
       this.tiposGuardiaSeleccionados = [];
-      this.farmaciasMostradas = this.farmaciasService.filtrarFarmacias(
-        this.provinciaSeleccionada || undefined,
-        this.municipioSeleccionado || undefined,
-        undefined
-      );
+      this.farmaciasMostradas = this.filtrarDirectorio();
       this.mostrarDirectorioEnMapa(this.farmaciasMostradas);
     }
   }
@@ -472,6 +468,38 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   onChangeMunicipio(): void { this.aplicarFiltros(); }
 
+  // ── Buscador por nombre (común a las dos vistas) ──────────────────────
+  busquedaNombre = '';
+
+  /** Minúsculas y sin tildes, para comparar textos */
+  private normalizar(texto: string): string {
+    return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  /** True si el nombre contiene todas las palabras escritas, en cualquier orden */
+  private coincideNombre(nombre: string): boolean {
+    const n = this.normalizar(nombre);
+    return this.normalizar(this.busquedaNombre).split(/\s+/).every(palabra => n.includes(palabra));
+  }
+
+  private filtrarDirectorio(): Farmacia[] {
+    return this.farmaciasService.filtrarFarmacias(
+      this.provinciaSeleccionada || undefined,
+      this.municipioSeleccionado || undefined,
+      this.tiposGuardiaSeleccionados.length > 0 ? this.tiposGuardiaSeleccionados : undefined
+    ).filter(f => this.coincideNombre(this.getNombreFarmacia(f)));
+  }
+
+  onBuscarNombre(): void {
+    this.cerrarPopup();
+    if (this.vistaActiva === 'guardias') {
+      this.mostrarGuardiasEnMapa();
+    } else {
+      this.farmaciasMostradas = this.filtrarDirectorio();
+      this.mostrarDirectorioEnMapa(this.farmaciasMostradas);
+    }
+  }
+
   onCheckTipoGuardia(tipo: TipoGuardia, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     if (checked) {
@@ -484,11 +512,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   aplicarFiltros(): void {
     this.cerrarPopup();
-    this.farmaciasMostradas = this.farmaciasService.filtrarFarmacias(
-      this.provinciaSeleccionada  || undefined,
-      this.municipioSeleccionado  || undefined,
-      this.tiposGuardiaSeleccionados.length > 0 ? this.tiposGuardiaSeleccionados : undefined
-    );
+    this.farmaciasMostradas = this.filtrarDirectorio();
     if (this.farmaciasMostradas.length === 0 && this.tiposGuardiaSeleccionados.length > 0) {
       this.snackBar.open(
         'El directorio no incluye datos de turno. Usa "Guardia HOY" para ver las farmacias de guardia actuales.',
@@ -503,6 +527,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
   limpiarFiltros(): void {
     this.provinciaSeleccionada        = '';
     this.municipioSeleccionado        = '';
+    this.busquedaNombre               = '';
     this.tiposGuardiaSeleccionados    = [];
     this.municipios                   = [];
     this.municipioEnabled             = false;
@@ -622,7 +647,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
         const previo = this.guardias?.anteriores?.[clave];
         if (!previo) return [];
         const farmacias = previo.farmacias.filter(f =>
-          !muni || f.municipio.trim().toLowerCase() === muni);
+          (!muni || f.municipio.trim().toLowerCase() === muni) && this.coincideNombre(f.nombre));
         return [{ codigo, nombre, fecha: previo.fecha, farmacias }];
       });
   }
@@ -649,6 +674,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
       const muni = this.guardiasMunicipioFiltro.trim().toLowerCase();
       lista = lista.filter(g => (g.municipio ?? '').trim().toLowerCase() === muni);
     }
+
+    lista = lista.filter(g => this.coincideNombre(g.nombre));
 
     // Deduplicar: el scraper devuelve una entrada por turno (día, noche, voluntaria)
     const vistos = new Set<string>();
