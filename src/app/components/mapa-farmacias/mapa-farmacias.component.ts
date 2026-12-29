@@ -472,6 +472,7 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
 
   onChangeMunicipio(): void { this.aplicarFiltros(); }
 
+<<<<<<< HEAD
   // ── Ordenar por cercanía (API de geolocalización) ──────────────────────
   posicion: [number, number] | null = null;   // [longitud, latitud]
   buscandoPosicion = false;
@@ -530,6 +531,8 @@ export class MapaFarmaciasComponent implements OnInit, AfterViewInit {
     return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
   }
 
+=======
+>>>>>>> f1b390089a56850e7886f024a58a492fab5da221
   // ── Buscador por nombre (común a las dos vistas) ──────────────────────
   busquedaNombre = '';
 
